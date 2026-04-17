@@ -1,58 +1,158 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Profile Intelligence Service API - Implementation Summary
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+## Overview
+A complete Profile Intelligence Service API built with Laravel that integrates with external APIs to enrich user data and provide RESTful endpoints for managing profiles.
 
-## About Laravel
+## ✅ Completed Features
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+### 1. External API Integration
+- **Genderize.io**: Fetches gender and probability data
+- **Agify.io**: Retrieves age information
+- **Nationalize.io**: Gets country data with probabilities
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+### 2. Database Schema
+- UUID v7 primary key for profiles
+- Supports all required fields: name, gender, gender_probability, sample_size, age, age_group, country_id, country_probability
+- Timestamps (created_at, updated_at) in UTC
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+### 3. RESTful Endpoints
 
-## Learning Laravel
+#### POST /api/profiles
+- **Purpose**: Create a new profile or return existing one (idempotency)
+- **Request**: `{"name": "ella"}`
+- **Success Response** (201):
+  ```json
+  {
+    "status": "success",
+    "data": {
+      "id": "uuid-v7-id",
+      "name": "ella",
+      "gender": "female",
+      "gender_probability": 0.99,
+      "sample_size": 1234,
+      "age": 46,
+      "age_group": "adult",
+      "country_id": "DRC",
+      "country_probability": 0.85,
+      "created_at": "2026-04-17T18:15:18Z"
+    }
+  }
+  ```
+- **Idempotency**: Returns existing profile with message if name already exists
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+#### GET /api/profiles/{id}
+- **Purpose**: Retrieve a single profile by UUID
+- **Success Response** (200): Full profile data
+- **Error Response** (404): Profile not found
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+#### GET /api/profiles
+- **Purpose**: Retrieve all profiles with optional case-insensitive filters
+- **Query Parameters**:
+  - `gender`: Filter by gender (case-insensitive)
+  - `country_id`: Filter by country (case-insensitive)
+  - `age_group`: Filter by age group (case-insensitive)
+- **Example**: `/api/profiles?gender=male&country_id=NG&age_group=adult`
+- **Success Response** (200):
+  ```json
+  {
+    "status": "success",
+    "count": 2,
+    "data": [
+      {
+        "id": "uuid",
+        "name": "name",
+        "gender": "gender",
+        "age": 25,
+        "age_group": "adult",
+        "country_id": "NG"
+      }
+    ]
+  }
+  ```
 
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
+#### DELETE /api/profiles/{id}
+- **Purpose**: Delete a profile by UUID
+- **Success Response**: 204 No Content
+- **Error Response** (404): Profile not found
 
-## Agentic Development
+### 4. Data Processing
+- Age classification:
+  - 0-12: **child**
+  - 13-19: **teenager**
+  - 20-59: **adult**
+  - 60+: **senior**
+- Country selection: Highest probability country from Nationalize
+- Sample size: Renamed from "count" from Genderize API
 
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+### 5. Error Handling
 
-```bash
-composer require laravel/boost --dev
+#### Validation Errors
+- **400 Bad Request**: Missing or empty name
+- **404 Not Found**: Profile or resource not found
 
-php artisan boost:install
+#### API Integration Errors (502)
+- Genderize returns null gender or count=0
+- Agify returns null age
+- Nationalize returns no country data
+
+#### Error Response Format
+```json
+{
+  "status": "error",
+  "message": "<error message>"
+}
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+### 6. Idempotency
+- Same name submitted multiple times returns existing profile
+- Prevents duplicate records
+- Returns 201 with "Profile already exists" message
 
-## Contributing
+### 7. Response Consistency
+- All responses follow consistent JSON format
+- Timestamps in ISO 8601 UTC format
+- Proper HTTP status codes (201, 200, 204, 400, 404, 502)
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+## 📁 Files Modified/Created
 
-## Code of Conduct
+1. **app/Models/Profile.php** - Updated with UUID support and fillable attributes
+2. **app/Http/Controllers/ApiController.php** - Complete implementation of all endpoints
+3. **routes/api.php** - All API routes configured
+4. **database/migrations/2026_04_17_172424_create_profiles_table.php** - UUID v7 primary key
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+## 🧪 Test Results
 
-## Security Vulnerabilities
+All endpoints have been tested and verified:
+- ✅ POST /api/profiles - Create profile
+- ✅ POST /api/profiles - Idempotency
+- ✅ GET /api/profiles - List all profiles
+- ✅ GET /api/profiles?gender=male - Filter by gender
+- ✅ GET /api/profiles?gender=male&age_group=senior - Multiple filters
+- ✅ GET /api/profiles/{id} - Get single profile
+- ✅ GET /api/profiles/{id} - 404 error handling
+- ✅ DELETE /api/profiles/{id} - Delete profile
+- ✅ POST /api/profiles - Missing name error handling
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+## 🚀 Running the API
 
-## License
+```bash
+# Start Laravel development server
+php artisan serve --host=127.0.0.1 --port=8000
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+# Run migrations (if needed)
+php artisan migrate
+
+# Test endpoints
+curl -X POST http://127.0.0.1:8000/api/profiles \
+  -H "Content-Type: application/json" \
+  -d '{"name": "ella"}'
+```
+
+## 📋 Implementation Details
+
+- **Framework**: Laravel 13
+- **Database**: Uses UUID v7 for profile IDs
+- **API Clients**: Guzzle HTTP (built into Laravel)
+- **Response Format**: JSON
+- **Error Handling**: Comprehensive with proper HTTP status codes
+- **Filtering**: Case-insensitive, multiple parameters supported
